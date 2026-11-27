@@ -1,9 +1,7 @@
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.templating import Jinja2Templates
 
 from book.config import get_settings
 from book.db import get_db
@@ -13,10 +11,6 @@ from book.scoring import brier_score, calibration_buckets
 from book.security import require_admin
 
 router = APIRouter()
-
-templates = Jinja2Templates(
-    directory=str(Path(__file__).resolve().parents[1] / "templates")
-)
 
 DECIDERS = ("stub", "jev")
 CONTEXT_LEVELS = ("basic", "news")
@@ -31,11 +25,6 @@ def intel_or_503(load):
         return load()
     except IntelUnavailable:
         raise intel_unavailable_503()
-
-
-@router.get("/")
-def dashboard(request: Request):
-    return templates.TemplateResponse(request, "dashboard.html")
 
 
 @router.get("/portfolio")

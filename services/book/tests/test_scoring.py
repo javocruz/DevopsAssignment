@@ -66,7 +66,10 @@ def test_scorecard_uses_one_decider_and_one_context(bridged):
     assert body["context_level"] == "basic"
     assert body["jev_brier"] == brier_score([0.8, 0.3], [1, 0])
     assert body["market_brier"] == brier_score([0.62, 0.40], [1, 0])
-    assert book.get("/scorecard").json() == body
+    # fetched_at is the time of the call, so it can differ between two calls.
+    again = book.get("/scorecard").json()
+    assert {**again, "fetched_at": None} == {**body, "fetched_at": None}
+    assert body["stale"] is False
 
     rejected = book.get("/scorecard?decider=other&context=basic")
     assert rejected.status_code == 400

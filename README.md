@@ -15,7 +15,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Use three distinct local passwords in the copied file before the first boot. Intel listens on port 8001 and Book on 8002. Check `/health` on each. Port 8080 serves a placeholder for the static UI. The default sources use fixtures and the stub forecaster.
+Use three distinct local passwords in the copied file before the first boot. Intel listens on port 8001 and Book on 8002. Check `/health` on each. Port 8080 serves the static UI. It reads both service URLs from `ui/config.js`. The default sources use fixtures and the stub forecaster.
 
 SQL Server keeps both databases in the named volume `sql-data`. Use `docker compose down` to stop the stack and keep the rows.
 
@@ -138,7 +138,7 @@ done
 
 ### Pipeline handoff
 
-The reusable workflow `.github/workflows/azure-release.yml` implements publication and deployment. The C14 caller must grant `contents: read`, `packages: write` and `id-token: write`, call it with `needs: ci` and `secrets: inherit`. The CD job on `main` needs a passing CI run on the same SHA, GitHub OIDC login, and public GHCR images named `ghcr.io/javocruz/jcruz-ieu2024-{intel,book}:<sha>` built for Linux amd64 with `provenance: false`. After login and publication, run `bash scripts/deploy-azure.sh` with the three repository variables and the two database passwords and admin token in the job environment. The script sets the apps' images and secret references, checks both health responses for the deployed SHA, and publishes the UI. The static dashboard reads `window.EDGEBOOK_CONFIG.intelUrl` and `bookUrl` once implemented. Save the actual failed and successful run links. Before migration 002, save the original settled bet rows from the deployment running only 001.
+The reusable workflow `.github/workflows/azure-release.yml` implements publication and deployment. The C14 caller must grant `contents: read`, `packages: write` and `id-token: write`, call it with `needs: ci` and `secrets: inherit`. The CD job on `main` needs a passing CI run on the same SHA, GitHub OIDC login, and public GHCR images named `ghcr.io/javocruz/jcruz-ieu2024-{intel,book}:<sha>` built for Linux amd64 with `provenance: false`. After login and publication, run `bash scripts/deploy-azure.sh` with the three repository variables and the two database passwords and admin token in the job environment. The script sets the apps' images and secret references, checks both health responses for the deployed SHA, and publishes the UI. The static dashboard reads `window.EDGEBOOK_CONFIG.intelUrl` and `bookUrl` from `ui/config.js`. Save the actual failed and successful run links. Before migration 002, save the original settled bet rows from the deployment running only 001.
 
 ## Assignment 1 reference
 
@@ -204,7 +204,7 @@ Total coverage: 97% (62 tests).
 
 ## Structure
 
-- `app.py`: start the server, `/healthz`, static files
+- `app.py`: start the server, `/health`
 - `config.py`: env vars
 - `db.py`: SQLite, schema version
 - `security.py`: optional `ADMIN_TOKEN` on POST routes
@@ -212,7 +212,7 @@ Total coverage: 97% (62 tests).
 - `pipeline.py`: the only file that imports both `intel/` and `book/`, plus `GET /`
 - `intel/`: markets, news, estimates
 - `book/`: edge, settlement, scoring, bets
-- `templates/` and `static/`: the dashboard. It only calls JSON routes. Charts are Chart.js 4.5.1, saved in `static/vendor/chart.min.js` and loaded from that file.
+- The dashboard is the static site in `ui/`. It only calls the Intel and Book JSON routes. Charts are Chart.js 4.5.1, saved in `ui/vendor/chart.min.js` and loaded from that file.
 - `fixtures/resolved_markets.json`: offline markets
 - `tests/`: offline tests, with saved API samples in `tests/data/`
 
