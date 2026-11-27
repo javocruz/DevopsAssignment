@@ -124,3 +124,25 @@ def total_pnl(conn):
     if not rows:
         return 0.0
     return round(sum(row["pnl"] for row in rows), 2)
+
+
+# intel_cache holds the last good Intel-derived answer, so Book can show something
+# when Intel is down. It is a copy, never a join: Book owns this table.
+def save_cache(conn, key, payload, fetched_at):
+    cursor = query(conn,
+        "UPDATE intel_cache SET payload = %s, fetched_at = %s WHERE [key] = %s",
+        (payload, fetched_at, key),
+    )
+    if cursor.rowcount == 0:
+        query(conn,
+            "INSERT INTO intel_cache ([key], payload, fetched_at) VALUES (%s, %s, %s)",
+            (key, payload, fetched_at),
+        )
+    conn.commit()
+
+
+def load_cache(conn, key):
+    row = query(conn,
+        "SELECT payload, fetched_at FROM intel_cache WHERE [key] = %s", (key,)
+    ).fetchone()
+    return None if row is None else (row["payload"], row["fetched_at"])
