@@ -12,6 +12,9 @@ from book.security import require_admin
 
 router = APIRouter()
 
+INTEL_DOWN = {503: {"description": "Intel is starting up or down: intel_unavailable."}}
+
+
 DECIDERS = ("stub", "jev")
 CONTEXT_LEVELS = ("basic", "news")
 
@@ -32,14 +35,14 @@ def get_portfolio(conn=Depends(get_db)):
     return {"bets": list_bets(conn), "total_pnl": total_pnl(conn)}
 
 
-@router.post("/pipeline/auto-bet")
+@router.post("/pipeline/auto-bet", responses=INTEL_DOWN)
 def auto_bet(request: Request, conn=Depends(get_db), _admin=Depends(require_admin)):
     request_id = getattr(request.state, "request_id", None)
     estimates = intel_or_503(lambda: fetch_estimates(request_id))
     return place_bets(conn, estimates, get_settings(), run_time())
 
 
-@router.post("/pipeline/settle")
+@router.post("/pipeline/settle", responses=INTEL_DOWN)
 def settle(request: Request, conn=Depends(get_db), _admin=Depends(require_admin)):
     request_id = getattr(request.state, "request_id", None)
     resolutions = intel_or_503(lambda: fetch_resolutions(request_id))
@@ -86,7 +89,7 @@ def build_scorecard(estimates, resolutions, decider, context):
     }
 
 
-@router.get("/scorecard")
+@router.get("/scorecard", responses=INTEL_DOWN)
 def get_scorecard(
     request: Request, decider: str = "stub", context: str = "basic", conn=Depends(get_db)
 ):

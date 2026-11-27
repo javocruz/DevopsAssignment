@@ -1,0 +1,78 @@
+# Describes the deployed system. Must match the code at the graded commit.
+# TODO before submission: replace public_url with the real storage endpoint
+# (az storage account show -g rg-jcruz-ieu2024 -n jcruzieu2024ui --query primaryEndpoints.web -o tsv)
+# and confirm `student` is the IE username before the @.
+student: jcruz.ieu2024
+prefix: jcruz-ieu2024
+public_url: https://jcruzieu2024ui.REPLACE-ME.web.core.windows.net/
+ui:
+  path: ui
+  storage_account: jcruzieu2024ui
+  calls: [intel, book]
+azure:
+  resource_group: rg-jcruz-ieu2024
+  container_apps_environment: jcruz-ieu2024-env
+  sql_server: jcruz-ieu2024-sql
+  registry: ghcr.io/javocruz
+services:
+  intel:
+    description: Markets, prices, news and forecaster estimates.
+    path: services/intel
+    openapi: services/intel/openapi.yaml
+    port_default: 8000
+    health: /health
+    migrations: services/intel/migrations
+    env:
+      PORT: {description: "Port the server listens on.", default: 8000}
+      DATABASE_URL: {description: "SQL Server URL without the password: mssql://login@host:1433/database.", default: ""}
+      DB_PASSWORD: {description: "Password of this service's own database login.", secret: true}
+      LOG_LEVEL: {description: "Python log level.", default: INFO}
+      ADMIN_TOKEN: {description: "If set, POST routes need this value in X-Admin-Token. Empty means open.", secret: true}
+      CORS_ORIGINS: {description: "Comma-separated browser origins allowed to call the service.", default: ""}
+      GIT_SHA: {description: "Commit the image was built from. Returned by /health.", default: dev}
+      MARKET_SOURCE: {description: "Where markets come from: fixture or polymarket.", default: fixture}
+      POLYMARKET_LIMIT: {description: "Markets requested from Polymarket per sync.", default: 50}
+      NEWS_SOURCE: {description: "Where headlines come from: none, fixture or thenewsapi.", default: fixture}
+      THENEWSAPI_TOKEN: {description: "TheNewsAPI key. Only used when NEWS_SOURCE is thenewsapi.", secret: true}
+      NEWS_ARTICLES: {description: "Headlines kept per market.", default: 3}
+      NEWS_MAX_CALLS_PER_RUN: {description: "Cap on news API calls in one run.", default: 20}
+      DECIDER: {description: "Forecaster used by estimate runs: stub or jev.", default: stub}
+      TYPESAFE_API_KEY: {description: "Jev API key. Only used when DECIDER is jev.", secret: true}
+      TYPESAFE_BASE_URL: {description: "Jev API base URL.", default: "https://api.typesafe.ai/v1/systemone"}
+      JEV_MODEL: {description: "Jev model name.", default: jev-latest}
+      HTTP_TIMEOUT: {description: "Seconds before a call to Polymarket, TheNewsAPI or Jev gives up.", default: 10}
+      ESTIMATE_BATCH_LIMIT: {description: "Markets estimated in one run.", default: 20}
+    azure:
+      container_app: jcruz-ieu2024-intel
+      sql_database: jcruz-ieu2024-intel-db
+  book:
+    description: Paper bets, settlement and scoring.
+    path: services/book
+    openapi: services/book/openapi.yaml
+    port_default: 8000
+    health: /health
+    migrations: services/book/migrations
+    env:
+      PORT: {description: "Port the server listens on.", default: 8000}
+      DATABASE_URL: {description: "SQL Server URL without the password: mssql://login@host:1433/database.", default: ""}
+      DB_PASSWORD: {description: "Password of this service's own database login.", secret: true}
+      LOG_LEVEL: {description: "Python log level.", default: INFO}
+      ADMIN_TOKEN: {description: "If set, POST routes need this value in X-Admin-Token. Empty means open.", secret: true}
+      CORS_ORIGINS: {description: "Comma-separated browser origins allowed to call the service.", default: ""}
+      GIT_SHA: {description: "Commit the image was built from. Returned by /health.", default: dev}
+      INTEL_URL: {description: "Base URL of the Intel service.", default: "http://127.0.0.1:8001"}
+      INTEL_TIMEOUT_S: {description: "Seconds to wait for Intel before one retry.", default: 10}
+      EDGE_THRESHOLD: {description: "Smallest gap between Jev and the market that triggers a bet. Must be above 0.", default: 0.08}
+      MIN_CONFIDENCE: {description: "Lowest forecaster confidence that can trigger a bet.", default: 0.6}
+      MIN_INFO: {description: "Lowest information score that can trigger a bet.", default: 0.4}
+      BASE_STAKE: {description: "Fake dollars staked at the threshold edge.", default: 10}
+      MAX_STAKE: {description: "Cap on one stake in fake dollars.", default: 50}
+    calls:
+      - service: intel
+        url_env: INTEL_URL
+        endpoints: ["GET /estimates", "GET /resolutions"]
+        timeout_s: 10
+        on_failure: "Auto-bet and settle return 503 intel_unavailable. The scorecard serves the copy saved in intel_cache with stale true, or 503 if none. The portfolio is unaffected."
+    azure:
+      container_app: jcruz-ieu2024-book
+      sql_database: jcruz-ieu2024-book-db

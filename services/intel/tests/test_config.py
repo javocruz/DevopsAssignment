@@ -7,7 +7,6 @@ EDGEBOOK_VARS = [
     "NEWS_SOURCE", "THENEWSAPI_TOKEN", "NEWS_ARTICLES", "NEWS_MAX_CALLS_PER_RUN",
     "DECIDER", "TYPESAFE_API_KEY", "TYPESAFE_BASE_URL", "JEV_MODEL",
     "HTTP_TIMEOUT", "ESTIMATE_BATCH_LIMIT",
-    "EDGE_THRESHOLD", "MIN_CONFIDENCE", "MIN_INFO", "BASE_STAKE", "MAX_STAKE",
 ]
 
 
@@ -25,7 +24,6 @@ def test_defaults_with_empty_env():
     assert settings.market_source == "fixture"
     assert settings.news_source == "fixture"
     assert settings.decider == "stub"
-    assert settings.edge_threshold == 0.08
     assert settings.typesafe_api_key == ""
     assert settings.thenewsapi_token == ""
     assert settings.admin_token == ""
@@ -34,18 +32,6 @@ def test_defaults_with_empty_env():
 def test_port_is_read_as_int(monkeypatch):
     monkeypatch.setenv("PORT", "9000")
     assert get_settings().port == 9000
-
-
-def test_bad_edge_threshold_raises(monkeypatch):
-    monkeypatch.setenv("EDGE_THRESHOLD", "abc")
-    with pytest.raises(ValueError, match="EDGE_THRESHOLD"):
-        get_settings()
-
-
-def test_zero_edge_threshold_raises(monkeypatch):
-    monkeypatch.setenv("EDGE_THRESHOLD", "0")
-    with pytest.raises(ValueError, match="EDGE_THRESHOLD"):
-        get_settings()
 
 
 def test_unknown_decider_raises(monkeypatch):
