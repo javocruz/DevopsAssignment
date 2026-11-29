@@ -19,6 +19,8 @@ Use three distinct local passwords in the copied file before the first boot. Int
 
 SQL Server keeps both databases in the named volume `sql-data`. Use `docker compose down` to stop the stack and keep the rows.
 
+To run just Intel and its database, use `docker compose up --build intel`. To exercise Book's routes with Intel available, use `docker compose up --build intel book`. Book can serve `/portfolio` with only its own database.
+
 ## Azure setup for Assignment 2
 
 GitHub Actions publishes the [Edgebook dashboard](https://jcruzieu2024ui.z28.web.core.windows.net/) to Azure Storage after both services pass their health checks.
@@ -138,9 +140,11 @@ for professor in amartini@faculty.ie.edu bserra@faculty.ie.edu; do
 done
 ```
 
-### Pipeline handoff
+### Deployment and verification
 
-The reusable workflow `.github/workflows/azure-release.yml` implements publication and deployment. The C14 caller must grant `contents: read`, `packages: write` and `id-token: write`, call it with `needs: ci` and `secrets: inherit`. The CD job on `main` needs a passing CI run on the same SHA, GitHub OIDC login, and public GHCR images named `ghcr.io/javocruz/jcruz-ieu2024-{intel,book}:<sha>` built for Linux amd64 with `provenance: false`. After login and publication, run `bash scripts/deploy-azure.sh` with the three repository variables and the two database passwords and admin token in the job environment. The script sets the apps' images and secret references, checks both health responses for the deployed SHA, and publishes the UI. The static dashboard reads `window.EDGEBOOK_CONFIG.intelUrl` and `bookUrl` from `ui/config.js`. Save the actual failed and successful run links. Before migration 002, save the original settled bet rows from the deployment running only 001.
+On a push to `main`, [`cd.yml`](.github/workflows/cd.yml) calls CI first. After CI passes, [`azure-release.yml`](.github/workflows/azure-release.yml) publishes both Linux amd64 images to GHCR with the commit SHA and signs into Azure using the repository's federated identity. [`deploy-azure.sh`](scripts/deploy-azure.sh) updates both Container Apps with the new images and secret references, checks that `/health` reports the same SHA on both APIs, then uploads the static UI and its generated `ui/config.js`.
+
+The [migration 001 deployment](https://github.com/javocruz/DevopsAssignment/actions/runs/46317440734) produced four settled fixture bets. After the [migration 002 deployment](https://github.com/javocruz/DevopsAssignment/actions/runs/46318480970), all four kept the same IDs, market and estimate references, results, P&L, and settlement times. Book's `/portfolio` returned `strategy: edge_v1` on all four, and the startup log confirmed `002_add_bet_strategy.sql` ran. See the [Assignment 2 report](docs/Edgebook%20Assignment%202%20Report.pdf) and [migration evidence](docs/evidence/).
 
 ## Configuration
 
@@ -165,9 +169,9 @@ python -m pytest services/intel/tests --cov=intel --cov-fail-under=70
 python -m pytest services/book/tests --cov=book --cov-fail-under=70
 ```
 
-Each test creates and drops its own throwaway database, so it never touches your data. The `.github/workflows/ci.yml` workflow does the same on every pull request, with a throwaway SQL Server container.
+Integration tests create and drop disposable databases in a local SQL Server. CI uses a throwaway SQL Server container, lints and builds both services, and validates `system.yaml` and the two OpenAPI documents. The coverage gate is 70% per service.
 
-Coverage and test counts: see the CI run on the tagged commit, per service. Run link: TODO after the tag exists.
+The verified `85f319f` deployment ran 56 Intel tests at 92.72% coverage and 35 Book tests at 93.37%. The CD run includes the CI jobs for the same SHA. [Verified run](https://github.com/javocruz/DevopsAssignment/actions/runs/46318480970) · [Run history](https://github.com/javocruz/DevopsAssignment/actions/workflows/cd.yml)
 
 ## Structure
 
