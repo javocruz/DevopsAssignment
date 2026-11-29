@@ -58,6 +58,30 @@ decision: i decided to give intel and book their own database. book does not rea
 alternatives considered: i didnt use alembic. it writes the migrations for you, but then the sql is harder to read, and the numbered files are short enough on their own. i also didnt use pyodbc with encrypt=yes. that needs an odbc driver in the image, and pymssql already connected, so it would be extra for no reason.
 consequences: if a migration is wrong i write a new file instead of fixing the old one. if i need the data back, that is an azure point-in-time restore. intel_cache is just a copy of what intel sent, it is not a join.
 
+## [8]. serverless on azure
+date: 2026-11-29
+status: decided
+context: assignment 2 wants both services deployed on azure with no always-on compute. the container apps scale to zero and the sql databases pause, so the first request after a quiet period is slow.
+decision: TODO: javi writes this
+alternatives considered: TODO: javi writes this (hint: the closest real option is bicep instead of az commands in the workflow)
+consequences: the first request after idle can be slow, so the ui shows a waking-up banner. each app runs at most one replica, so a migration on boot cannot run twice at the same time. at 100x traffic this would need more replicas and a plan for running migrations once.
+
+## [9]. ci and testing
+date: 2026-11-29
+status: decided
+context: assignment 2 wants tests to run in ci before anything deploys. the tests need a real sql server, and they must never call jev, polymarket, thenewsapi or azure sql.
+decision: TODO: javi writes this
+alternatives considered: TODO: javi writes this (hint: the closest real option is a compose end-to-end test instead of the httpx.mockTransport stub; also name the hard 503 against a stale cached scorecard if it is not in adr 6)
+consequences: ci runs each service on its own against a throwaway sql server and fails under 70 percent coverage. the live outside services are never tested, so a change in their api would only show up when we run against them.
+
+## [10]. no public forecaster submissions
+date: 2026-11-29
+status: decided
+context: edgebook tests one forecaster, jev. letting other people submit forecasters would need accounts, a sandbox to run their code, and abuse limits.
+decision: TODO: javi writes this
+alternatives considered: TODO: javi writes this (hint: the closest real option is actually building the submission flow)
+consequences: adding a forecaster means a code change by me. this is worth revisiting when more than one trusted person needs to add forecasters.
+
 <!--
 Format (copy for each entry):
 
