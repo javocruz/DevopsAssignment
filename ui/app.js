@@ -15,6 +15,10 @@ var state = {
   pairChosen: false
 };
 
+// Two services, two base URLs. config.js is written at deploy time.
+var CONFIG = window.EDGEBOOK_CONFIG || {};
+var BASE = {intel: CONFIG.intelUrl || "", book: CONFIG.bookUrl || ""};
+
 var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function cssVar(name) {
@@ -219,6 +223,15 @@ function reportError(error) {
   toast(error.message, "error");
 }
 
+// The token lives in sessionStorage so a reload keeps it but closing the tab forgets it.
+function storedToken() {
+  try {
+    return window.sessionStorage.getItem("edgebook-admin-token") || "";
+  } catch (storageError) {
+    return "";
+  }
+}
+
 function adminHeaders() {
   var token = byId("admin-token").value;
   if (token === "") {
@@ -238,8 +251,16 @@ function errorDetail(body) {
 }
 
 // An error page may not be JSON, so a failed parse becomes null instead of hiding the real status.
-async function getJson(path, options) {
-  var response = await fetch(path, options);
+// A network error has no response, so it gets status 0.
+async function getJsonOnce(service, path, options) {
+  var response;
+  try {
+    response = await fetch(BASE[service] + path, options);
+  } catch (networkError) {
+    var offline = new Error("0 " + service + " is not reachable");
+    offline.status = 0;
+    throw offline;
+  }
   var body = null;
   try {
     body = await response.json();
@@ -254,6 +275,44 @@ async function getJson(path, options) {
   return body;
 }
 
+// 0 (network) and 503 mean a service is waking up or down. Reads retry a few times with the
+// waking-up banner on. Writes never retry here, so a button press is sent exactly once.
+var WAKE_RETRIES = 4;
+var WAKE_DELAY_MS = 5000;
+
+function isWaking(error) {
+  return error.status === 0 || error.status === 503;
+}
+
+function wait(ms) {
+  return new Promise(function (resolve) {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function getJson(service, path, options, maxAttempts) {
+  var isRead = !options || !options.method || options.method === "GET";
+  var attempts = isRead ? (maxAttempts || WAKE_RETRIES) : 1;
+  for (var attempt = 1; ; attempt++) {
+    try {
+      var body = await getJsonOnce(service, path, options);
+      showWaking(false);
+      return body;
+    } catch (error) {
+      if (!isWaking(error) || attempt >= attempts) {
+        showWaking(false);
+        throw error;
+      }
+      showWaking(true);
+      await wait(WAKE_DELAY_MS);
+    }
+  }
+}
+
+function showWaking(on) {
+  byId("waking-banner").hidden = !on;
+}
+
 // ---------- Loading ----------
 
 function scorecardUrl(decider, context) {
@@ -266,39 +325,76 @@ function pairKey(decider, context) {
 
 var scorecardGeneration = 0;
 
-// One request at a time. Parallel reads make FastAPI close the sqlite
-// connection on a different thread than the one that opened it.
+// One request at a time, in order.
 // A newer load drops this one so an older reply cannot overwrite it.
 async function loadScorecards() {
   var generation = ++scorecardGeneration;
   var next = {};
   for (var i = 0; i < SCORECARD_PAIRS.length; i++) {
     var pair = SCORECARD_PAIRS[i];
-    var card = await getJson(scorecardUrl(pair.decider, pair.context));
+    // Book already serves a saved copy when Intel is down, so one try is enough here.
+    // A 503 means nothing was saved yet, so that pair simply has no scorecard.
+    try {
+      var card = await getJson("book", scorecardUrl(pair.decider, pair.context), undefined, 1);
+      next[pairKey(pair.decider, pair.context)] = card;
+    } catch (scoreError) {
+      if (!isWaking(scoreError)) {
+        throw scoreError;
+      }
+    }
     if (generation !== scorecardGeneration) {
       return false;
     }
-    next[pairKey(pair.decider, pair.context)] = card;
   }
   state.scorecards = next;
   return true;
 }
 
+// Book answers from its own database, so the portfolio loads even when Intel is down.
+// Intel reads are tried separately: if Intel fails, the old markets stay on screen.
 async function refresh() {
-  state.markets = await getJson("/markets");
-  state.estimates = await getJson("/estimates");
-  state.portfolio = await getJson("/portfolio");
+  state.portfolio = await getJson("book", "/portfolio");
+  try {
+    state.markets = await getJson("intel", "/markets");
+    state.estimates = await getJson("intel", "/estimates");
+  } catch (intelError) {
+    toast("Intel is not answering. Showing the last data.", "error");
+  }
   if (await loadScorecards() === false) {
     return;
   }
+  showStale();
   choosePairOnce();
   renderAll();
   document.body.classList.remove("loading");
 }
 
+// A scorecard marked stale came from Book's copy, not from a live Intel answer.
+function showStale() {
+  var banner = byId("stale-banner");
+  var stale = Object.keys(state.scorecards).map(function (key) {
+    return state.scorecards[key];
+  }).filter(function (card) {
+    return card.stale;
+  });
+  banner.hidden = stale.length === 0;
+  if (stale.length > 0) {
+    banner.textContent = "Intel is down. These scores are old, saved at " + stale[0].fetched_at + ".";
+  }
+}
+
+async function healthText(service, label) {
+  try {
+    var health = await getJsonOnce(service, "/health");
+    return label + " " + health.status + " (" + health.version + ")";
+  } catch (error) {
+    return label + " down";
+  }
+}
+
 async function loadFooter() {
-  var health = await getJson("/healthz");
-  setText("schema-version", "Schema version " + health.schema_version);
+  var parts = await Promise.all([healthText("intel", "Intel"), healthText("book", "Book")]);
+  setText("health-line", parts.join(" | "));
 }
 
 // ---------- The active pair: every tab shows one decider + context ----------
@@ -1189,7 +1285,7 @@ async function loadHeadlines(row) {
   list.replaceChildren();
   setText("detail-news-note", "Loading headlines...");
   try {
-    var body = await getJson("/markets/" + encodeURIComponent(row.estimate.market_id) + "/news");
+    var body = await getJson("intel", "/markets/" + encodeURIComponent(row.estimate.market_id) + "/news");
     if (request !== headlineRequest) {
       return;
     }
@@ -1302,11 +1398,12 @@ function renderAll() {
 
 var PIPELINE_IDS = ["sync", "fetch-news", "run-estimates", "auto-bet", "settle"];
 
+// Each button talks to the service that owns that step.
 var PIPELINE_ROUTES = {
-  "sync": "/markets/sync",
-  "fetch-news": "/news/fetch",
-  "auto-bet": "/pipeline/auto-bet",
-  "settle": "/pipeline/settle"
+  "sync": {service: "intel", path: "/markets/sync"},
+  "fetch-news": {service: "intel", path: "/news/fetch"},
+  "auto-bet": {service: "book", path: "/pipeline/auto-bet"},
+  "settle": {service: "book", path: "/pipeline/settle"}
 };
 
 function hasCounts(body) {
@@ -1338,6 +1435,9 @@ function setPipelineBusy(busy, activeId) {
 }
 
 function runFailureText(error) {
+  if (error.status === 503) {
+    return "Intel is starting up or down, try again in a minute.";
+  }
   if (error.status === 401) {
     return "Wrong or missing admin token. Open \"Admin token\" under the pipeline buttons and enter the token the server was started with.";
   }
@@ -1345,10 +1445,10 @@ function runFailureText(error) {
 }
 
 // Every button is disabled while one request runs, so a double click cannot send it twice.
-async function runButton(id, path) {
+async function runButton(id, service, path) {
   setPipelineBusy(true, id);
   try {
-    var body = await getJson(path, {method: "POST", headers: adminHeaders()});
+    var body = await getJson(service, path, {method: "POST", headers: adminHeaders()});
     var text = describeResult(body);
     showStatus(text);
     toast(text, "ok");
@@ -1365,9 +1465,9 @@ async function runButton(id, path) {
 PIPELINE_IDS.forEach(function (id) {
   byId(id).addEventListener("click", function () {
     if (id === "run-estimates") {
-      runButton(id, "/estimates/run?context=" + encodeURIComponent(byId("context").value));
+      runButton(id, "intel", "/estimates/run?context=" + encodeURIComponent(byId("context").value));
     } else {
-      runButton(id, PIPELINE_ROUTES[id]);
+      runButton(id, PIPELINE_ROUTES[id].service, PIPELINE_ROUTES[id].path);
     }
   });
 });
@@ -1382,6 +1482,14 @@ byId("context").addEventListener("change", renderAll);
   byId(id).addEventListener("change", renderMarkets);
 });
 byId("market-search").addEventListener("input", renderMarkets);
+byId("admin-token").value = storedToken();
+byId("admin-token").addEventListener("input", function () {
+  try {
+    window.sessionStorage.setItem("edgebook-admin-token", byId("admin-token").value);
+  } catch (storageError) {
+    // Private mode can block storage. The token still works until the page reloads.
+  }
+});
 byId("bet-search").addEventListener("input", renderPortfolio);
 
 window.addEventListener("hashchange", function () {

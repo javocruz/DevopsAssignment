@@ -46,17 +46,41 @@ Consequences: place_bets still writes paper rows, and settle_bet still scores th
 Date: 2026-11-17
 Status: Decided
 Context: Assignment 2 says to split the monolith along the seam from ADR 2. Each domain needs its own process, container, and database. At least one flow the user can see has to cross that seam on the server, not only in the browser.
-Decision: I keep the seam where ADR 2 put it. Intel still owns markets, prices, news, and estimates. Book still owns bets, settlement, and the scorecard. Book calls Intel over HTTP for estimates and resolutions. Intel does not call Book. pipeline.py goes away and those routes move into Book.
+Decision: The ADR 2 seam held, so I kept it. Intel still owns markets, prices, news, and estimates. Book still owns bets, settlement, and the scorecard. Book calls Intel over HTTP for estimates and resolutions. Intel does not call Book. pipeline.py goes away and those routes move into Book.
 Alternatives considered: Letting the page call both services and compute the scorecard in the browser. That would move brier_score out of Book, and the assignment wants the cross on the server. Moving the seam to some other cut. ADR 2 already matches the two domains, so a new cut would be a rewrite without a new boundary.
-Consequences: Book can still show the portfolio from its own bets table when Intel is down. The scorecard then uses a cached Intel response and is marked stale. Auto-bet and settle return 503, because a bet is not placed on stale estimates. The cost is an HTTP client in Book, and a cache that is a copy, not a foreign key.
+Consequences: Book can still show the portfolio from its own bets table when Intel is down. The scorecard shows the last saved result as stale if one exists, or returns 503 if the cache is empty. Auto-bet and settle return 503 because they need current data from Intel. Book has to handle the HTTP calls and keep its own copy of the scorecard.
 
-## [7]. data per service and migrations
-date: 2026-11-20
-status: decided
-context: assignment 2 wants intel and book to each have their own database. before this we had one sqlite file and pragma user_version, and that does not carry over to sql server.
-decision: i decided to give intel and book their own database. book does not reach into intel's tables, and there is no foreign key between them. when the schema has to change i add a new numbered sql file, and i dont go back and edit one that already ran. i went with pymssql because the encrypted connection to azure sql already worked.
-alternatives considered: i didnt use alembic. it writes the migrations for you, but then the sql is harder to read, and the numbered files are short enough on their own. i also didnt use pyodbc with encrypt=yes. that needs an odbc driver in the image, and pymssql already connected, so it would be extra for no reason.
-consequences: if a migration is wrong i write a new file instead of fixing the old one. if i need the data back, that is an azure point-in-time restore. intel_cache is just a copy of what intel sent, it is not a join.
+## [7]. Data per service and migrations
+Date: 2026-11-20
+Status: Decided
+Context: Assignment 2 wants Intel and Book to each have their own database. The SQLite schema moved into two `001_init.sql` files. Intel's file creates markets, price snapshots, news and estimates, and Book's file creates bets and the scorecard cache. Each runner records the files it applied in `schema_migrations`.
+Decision: I decided to give Intel and Book their own database. Book does not reach into Intel's tables, and there is no foreign key between them. When the schema has to change I add a new numbered SQL file, and I don't go back and edit one that already ran. I went with pymssql because the encrypted connection to Azure SQL already worked.
+Alternatives considered: I didn't use Alembic. It writes the migrations for you, but then the SQL is harder to read, and the numbered files are short enough on their own. I also didn't use pyodbc with encrypt=yes. That needs an ODBC driver in the image, and pymssql already connected, so it would be extra for no reason.
+Consequences: Book stores `bets.estimate_id` as a plain ID and places bets from estimates it just fetched from Intel over HTTP. The `intel_cache` table holds a saved scorecard. If a migration is wrong I write a new file to fix it. If I need the data back, that is an Azure point-in-time restore.
+
+## [8]. Serverless on Azure
+Date: 2026-11-29
+Status: Decided
+Context: Assignment 2 wants both services deployed on Azure with no always-on compute. The container apps scale to zero and the SQL databases pause, so the first request after a quiet period is slow.
+Decision: I decided to run Intel and Book on the Azure Container Apps Consumption plan with zero to one replica each, keep each database on Azure SQL's serverless free offer, and serve the UI from Azure Storage. The deploy workflow runs an `az` script and pulls SHA-tagged images from GHCR, the free registry for this project.
+Alternatives considered: I didn't use Bicep because the `az` script was short enough for two apps and I could follow the deploy steps in one file.
+Consequences: The apps stop using compute at zero replicas, the SQL databases can pause, and static hosting costs depend on storage and requests. The first request after idle can be slow, so the UI shows a waking-up banner and the services retry SQL connections with backoff. At 100x traffic I'd measure SQL load, raise the replica cap where needed, and move migrations to one step before rollout. For now the runners take a database lock so concurrent starts apply each migration only once.
+
+## [9]. CI and testing
+Date: 2026-11-29
+Status: Decided
+Context: Assignment 2 wants tests to run in CI before anything deploys. The tests need a real SQL Server, and they must never call Jev, Polymarket, TheNewsAPI or Azure SQL.
+Decision: I decided to lint and build each service, validate the system and OpenAPI files, and test Intel and Book separately against a throwaway SQL Server with a 70 percent coverage gate per service. Book uses `httpx.MockTransport` to return sample Intel responses or simulate an outage while testing the real Book routes and database.
+Alternatives considered: I didn't use a Compose end-to-end test in CI because starting the whole stack takes longer and a failure is harder to trace. I also considered returning 503 on every scorecard request during an Intel outage, but a saved scorecard is still useful when it is marked `stale: true`.
+Consequences: The tests check that auto-bet can place a bet when Intel answers, that auto-bet and settle return 503 when it goes down, and that the scorecard falls back to a saved copy if it has one. CI leaves live Jev, Polymarket, TheNewsAPI and Azure SQL outside the test suite.
+
+## [10]. No public forecaster submissions
+Date: 2026-11-29
+Status: Decided
+Context: Edgebook tests one forecaster, Jev. Letting other people submit forecasters would need accounts, a sandbox to run their code, and abuse limits.
+Decision: I decided to keep Jev as the only real forecaster for now and add any new forecaster through a code change.
+Alternatives considered: I didn't build a public submission flow because running other people's code would need accounts, a sandbox and abuse limits. That's too much to build for one forecaster.
+Consequences: Adding a forecaster means a code change by me. This is worth revisiting when more than one trusted person needs to add forecasters.
 
 <!--
 Format (copy for each entry):

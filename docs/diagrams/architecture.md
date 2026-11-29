@@ -1,38 +1,31 @@
 # Architecture
 
-One process. The browser loads `GET /`, and that page only calls the JSON routes. POST routes pass through `require_admin`. GET routes, including `/healthz`, stay open.
+Two service containers, one static UI, and two databases. The browser loads the static site (`ui/`) and calls Intel and Book directly. Both services allow the UI origin through `CORS_ORIGINS`. POST routes need the `X-Admin-Token` header when `ADMIN_TOKEN` is set. `/health` stays open and checks the service's own database.
 
-Intel fetches markets, headlines, and estimates. Book places paper bets and scores them. `pipeline.py` is the only file that imports both. The only records that cross are `Estimate` and `Resolution` in `contracts.py`. `book/` does not import `intel/`.
+Intel owns markets, price snapshots, news and estimates. Book owns paper bets, settlement and scoring. Book never reads Intel's database. It calls Intel over HTTP (`GET /estimates`, `GET /resolutions`) through `intel_client.py`, forwarding `X-Request-ID`. It keeps the last good answer in its own `intel_cache` table, so `GET /scorecard` can return a stale copy when Intel is down. Book's POST pipeline routes return 503 when Intel is down.
 
-Polymarket, TheNewsAPI, and Jev are optional. With no env vars the app uses the fixture and the stub decider. SQLite is one file, `edgebook.db`, inside `DATA_DIR`.
+Polymarket, TheNewsAPI and Jev are optional. With default settings Intel uses fixtures and the stub decider.
 
 ```mermaid
 flowchart TD
     browser[Browser]
-    dashboard["GET /"]
-    posts[POST routes]
-    gets[GET JSON routes]
-    admin[require_admin]
-    intel["Intel: markets, news, estimates"]
-    book["Book: bets and score"]
-    seam["contracts.py: Estimate and Resolution"]
-    db["edgebook.db in DATA_DIR"]
+    ui["Static UI (ui/)"]
+    intel["Intel service: markets, news, estimates, resolutions"]
+    book["Book service: auto-bet, settle, portfolio, scorecard"]
+    client["intel_client.py"]
+    inteldb[("Intel database")]
+    bookdb[("Book database: bets, intel_cache")]
     polymarket[Polymarket]
     thenews[TheNewsAPI]
     jev[Jev]
 
-    browser --> dashboard
-    dashboard --> posts
-    dashboard --> gets
-    posts --> admin
-    admin --> intel
-    admin --> book
-    gets --> intel
-    gets --> book
-    intel --> seam
-    seam --> book
-    intel --> db
-    book --> db
+    browser --> ui
+    ui -->|"POST /markets, /news, /estimates"| intel
+    ui -->|"POST /pipeline, GET /portfolio, /scorecard"| book
+    book --> client
+    client -->|"GET /estimates, /resolutions"| intel
+    intel --> inteldb
+    book --> bookdb
     intel -.-> polymarket
     intel -.-> thenews
     intel -.-> jev

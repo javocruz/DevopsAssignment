@@ -9,8 +9,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py migrate.py ./
 COPY book/ book/
 COPY migrations/ migrations/
-COPY templates/ templates/
-COPY static/ static/
 
 USER edgebook
 EXPOSE 8000

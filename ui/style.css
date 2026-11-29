@@ -1241,3 +1241,22 @@ dialog::backdrop {
     transform: none;
   }
 }
+
+/* Banners for a waking service and for old scores */
+.banner {
+  margin: 0;
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 0.95rem;
+}
+.banner-wake {
+  background: #fff4d6;
+  color: #5c4300;
+}
+.banner-stale {
+  background: #fde7e7;
+  color: #6b1a1a;
+}
+.banner[hidden] {
+  display: none;
+}

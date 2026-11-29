@@ -4,7 +4,6 @@ import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import book.db as database
 import pymssql
@@ -15,7 +14,6 @@ from book.routes import router as book_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 access_log = logging.getLogger("edgebook.access")
@@ -28,11 +26,6 @@ async def lifespan(_app):
 
 app = FastAPI(title="Edgebook Book", lifespan=lifespan)
 app.include_router(book_router)
-app.mount(
-    "/static",
-    StaticFiles(directory=str(Path(__file__).resolve().parent / "static")),
-    name="static",
-)
 
 
 class RequestLogMiddleware(BaseHTTPMiddleware):

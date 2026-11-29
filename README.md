@@ -15,11 +15,13 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Use three distinct local passwords in the copied file before the first boot. Intel listens on port 8001 and Book on 8002. Check `/health` on each. Port 8080 serves a placeholder for the static UI. The default sources use fixtures and the stub forecaster.
+Use three distinct local passwords in the copied file before the first boot. Intel listens on port 8001 and Book on 8002. Check `/health` on each. Port 8080 serves the static UI. It reads both service URLs from `ui/config.js`. The default sources use fixtures and the stub forecaster.
 
 SQL Server keeps both databases in the named volume `sql-data`. Use `docker compose down` to stop the stack and keep the rows.
 
 ## Azure setup for Assignment 2
+
+GitHub Actions publishes the [Edgebook dashboard](https://jcruzieu2024ui.z28.web.core.windows.net/) to Azure Storage after both services pass their health checks.
 
 On November 26, Azure CLI listed the enabled Azure for Students subscription, the resource group, the SQL server and the two application databases in France Central. Both databases had a one-vCore serverless SKU, the free limit enabled, and AutoPause on exhaustion. TCP port 1433 was reachable from the development machine. ADR 7 records the earlier encrypted driver check.
 
@@ -138,83 +140,43 @@ done
 
 ### Pipeline handoff
 
-The reusable workflow `.github/workflows/azure-release.yml` implements publication and deployment. The C14 caller must grant `contents: read`, `packages: write` and `id-token: write`, call it with `needs: ci` and `secrets: inherit`. The CD job on `main` needs a passing CI run on the same SHA, GitHub OIDC login, and public GHCR images named `ghcr.io/javocruz/jcruz-ieu2024-{intel,book}:<sha>` built for Linux amd64 with `provenance: false`. After login and publication, run `bash scripts/deploy-azure.sh` with the three repository variables and the two database passwords and admin token in the job environment. The script sets the apps' images and secret references, checks both health responses for the deployed SHA, and publishes the UI. The static dashboard reads `window.EDGEBOOK_CONFIG.intelUrl` and `bookUrl` once implemented. Save the actual failed and successful run links. Before migration 002, save the original settled bet rows from the deployment running only 001.
-
-## Assignment 1 reference
-
-The following settings and routes describe the original single-process version.
-
-## Keys
-
-Set keys in the shell. The app does not read a `.env` file. Do not commit them.
-
-```bash
-export TYPESAFE_API_KEY=your-key    # only for DECIDER=jev
-export THENEWSAPI_TOKEN=your-token  # only for NEWS_SOURCE=thenewsapi
-export ADMIN_TOKEN=your-token       # optional lock on POST routes
-```
-
-A missing `TYPESAFE_API_KEY` falls back to the stub. A missing `THENEWSAPI_TOKEN` falls back to fixture news. An empty `ADMIN_TOKEN` leaves POST routes open.
-
-## Data
-
-`DATA_DIR` is the only folder the app writes. The database file is `edgebook.db` inside it. Default is `./data`.
-
-```bash
-DATA_DIR=/tmp/edgebook python app.py
-```
-
-In Assignment 2, mount a volume at `DATA_DIR` so a container restart does not wipe the database.
+The reusable workflow `.github/workflows/azure-release.yml` implements publication and deployment. The C14 caller must grant `contents: read`, `packages: write` and `id-token: write`, call it with `needs: ci` and `secrets: inherit`. The CD job on `main` needs a passing CI run on the same SHA, GitHub OIDC login, and public GHCR images named `ghcr.io/javocruz/jcruz-ieu2024-{intel,book}:<sha>` built for Linux amd64 with `provenance: false`. After login and publication, run `bash scripts/deploy-azure.sh` with the three repository variables and the two database passwords and admin token in the job environment. The script sets the apps' images and secret references, checks both health responses for the deployed SHA, and publishes the UI. The static dashboard reads `window.EDGEBOOK_CONFIG.intelUrl` and `bookUrl` from `ui/config.js`. Save the actual failed and successful run links. Before migration 002, save the original settled bet rows from the deployment running only 001.
 
 ## Configuration
 
-Every variable is read in `config.py`. Invalid values raise `ValueError` and name the variable.
+Each service reads its own environment variables. `system.yaml` lists every one with its default, and marks secrets with `secret: true`. Secrets have no default and never go in the repo. Locally they come from `.env` (gitignored). On Azure they come from GitHub secrets and Container Apps secret references.
 
-| Var | Default | Meaning |
-|---|---|---|
-| `PORT` | `8000` | port uvicorn binds on `0.0.0.0` |
-| `DATA_DIR` | `./data` | folder for `edgebook.db` |
-| `LOG_LEVEL` | `INFO` | stdout logging level |
-| `ADMIN_TOKEN` | empty | if set, every POST route needs header `X-Admin-Token` |
-| `MARKET_SOURCE` | `fixture` | `fixture` or `polymarket` |
-| `POLYMARKET_LIMIT` | `50` | markets pulled in polymarket mode |
-| `NEWS_SOURCE` | `fixture` | `none`, `fixture`, or `thenewsapi` |
-| `THENEWSAPI_TOKEN` | empty | needed only for `NEWS_SOURCE=thenewsapi` |
-| `NEWS_ARTICLES` | `3` | headlines per market |
-| `NEWS_MAX_CALLS_PER_RUN` | `20` | hard cap on TheNewsAPI calls per request |
-| `DECIDER` | `stub` | `stub` or `jev` |
-| `TYPESAFE_API_KEY` | empty | needed only for `DECIDER=jev` |
-| `TYPESAFE_BASE_URL` | `https://api.typesafe.ai/v1/systemone` | Jev endpoint |
-| `JEV_MODEL` | `jev-latest` | model name sent in the request |
-| `HTTP_TIMEOUT` | `10` | seconds, every external call |
-| `ESTIMATE_BATCH_LIMIT` | `20` | max markets per `/estimates/run` call |
-| `EDGE_THRESHOLD` | `0.08` | minimum absolute edge to bet |
-| `MIN_CONFIDENCE` | `0.6` | minimum Jev confidence to bet |
-| `MIN_INFO` | `0.4` | minimum info_score (0 to 1) to bet |
-| `BASE_STAKE` | `10` | stake at exactly the threshold edge |
-| `MAX_STAKE` | `50` | cap on any single bet |
+| Service | Variables |
+|---|---|
+| Both | `PORT`, `DATABASE_URL` (no password), `DB_PASSWORD`, `LOG_LEVEL`, `ADMIN_TOKEN`, `CORS_ORIGINS`, `GIT_SHA` |
+| Intel | `MARKET_SOURCE`, `POLYMARKET_LIMIT`, `NEWS_SOURCE`, `THENEWSAPI_TOKEN`, `NEWS_ARTICLES`, `NEWS_MAX_CALLS_PER_RUN`, `DECIDER`, `TYPESAFE_API_KEY`, `TYPESAFE_BASE_URL`, `JEV_MODEL`, `HTTP_TIMEOUT`, `ESTIMATE_BATCH_LIMIT` |
+| Book | `INTEL_URL`, `INTEL_TIMEOUT_S`, `EDGE_THRESHOLD`, `MIN_CONFIDENCE`, `MIN_INFO`, `BASE_STAKE`, `MAX_STAKE` |
+
+An empty `ADMIN_TOKEN` leaves POST routes open. With `DECIDER=stub`, `MARKET_SOURCE=fixture` and `NEWS_SOURCE=fixture` (the defaults) nothing calls an outside service.
 
 ## Tests and coverage
 
+Tests need a local SQL Server. Start the database container, then run each service on its own:
+
 ```bash
-pytest --cov=. --cov-report=term-missing
+docker compose up -d db
+export TEST_DATABASE_URL="mssql://sa:<MSSQL_SA_PASSWORD>@localhost:1433/master"
+python -m pytest services/intel/tests --cov=intel --cov-fail-under=70
+python -m pytest services/book/tests --cov=book --cov-fail-under=70
 ```
 
-Total coverage: 97% (62 tests).
+Each test creates and drops its own throwaway database, so it never touches your data. The `.github/workflows/ci.yml` workflow does the same on every pull request, with a throwaway SQL Server container.
+
+Coverage and test counts: see the CI run on the tagged commit, per service. Run link: TODO after the tag exists.
 
 ## Structure
 
-- `app.py`: start the server, `/healthz`, static files
-- `config.py`: env vars
-- `db.py`: SQLite, schema version
-- `security.py`: optional `ADMIN_TOKEN` on POST routes
-- `contracts.py`: `Estimate` and `Resolution`, the only handoff
-- `pipeline.py`: the only file that imports both `intel/` and `book/`, plus `GET /`
-- `intel/`: markets, news, estimates
-- `book/`: edge, settlement, scoring, bets
-- `templates/` and `static/`: the dashboard. It only calls JSON routes. Charts are Chart.js 4.5.1, saved in `static/vendor/chart.min.js` and loaded from that file.
-- `fixtures/resolved_markets.json`: offline markets
-- `tests/`: offline tests, with saved API samples in `tests/data/`
+- `services/intel/`: markets, price snapshots, news, estimates, `GET /resolutions`. Own database and migrations.
+- `services/book/`: paper bets, settlement, scoring. Own database and migrations. `intel_client.py` is the only code that calls Intel, and `intel_cache` holds the last good answer.
+- `ui/`: static site served from Azure Storage. It reads both service URLs from `ui/config.js`. Charts are Chart.js 4.5.1 in `ui/vendor/`.
+- `db/`: local SQL Server bootstrap. `docker-compose.yml`: db, intel, book, ui for local runs.
+- `.github/workflows/`: `ci.yml` (tests), `cd.yml` (on `main`: CI, then release), `azure-release.yml` (build, push, deploy).
+- `scripts/`: `deploy-azure.sh` and `export_openapi.py`. `system.yaml` and each service's `openapi.yaml` describe the system.
 
 Diagrams: [architecture](docs/diagrams/architecture.md) and [database schema](docs/diagrams/db-schema.md).
 
@@ -229,7 +191,7 @@ Graded docs stay at the project root. The spec is numbered, so read it in order.
 - `docs/context/01-project.md`: pitch, users, scope
 - `docs/context/02-assignment-rules.md`: hard constraints
 - `docs/context/03-architecture.md`: files, env vars, routes
-- `docs/context/04-data-model.md`: SQLite tables
+- `docs/context/04-data-model.md`: tables (now T-SQL, see 08)
 - `docs/context/05-logic-spec.md`: strategy, settlement, scoring, Jev questions
 - `docs/context/06-commit-plan.md`: what each commit contains
 - `docs/context/07-learning-guide.md`: explain-back questions
