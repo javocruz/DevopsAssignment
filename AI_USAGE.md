@@ -1,6 +1,6 @@
 # AI Usage Log
 
-One row per meaningful AI interaction. The last column explains how the work functions using names from the project. Codex helped draft and revise the Assignment 2 explanations.
+One row per meaningful AI interaction. The last column explains how the work functions using names from the project.
 
 | Date/commit | Tool | Prompt | Disposition (Accepted/Modified/Rejected) | What changed & why | In my own words, how this works |
 |---|---|---|---|---|---|
