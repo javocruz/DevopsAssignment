@@ -1,6 +1,6 @@
 # Database schema
 
-Each service owns its own SQL Server database. The diagrams show the tables created by each service's `001_init.sql` and the `schema_migrations` table created by its migration runner. Book stores `estimate_id` and `market_id` as plain values across the service boundary.
+Each service owns its own SQL Server database. The diagrams show the tables defined by the numbered migrations and the `schema_migrations` table created by each runner. Book stores `estimate_id` and `market_id` as plain values across the service boundary.
 
 ## Intel database
 
@@ -64,6 +64,8 @@ erDiagram
 
 `bets.estimate_id` is unique, so one estimate makes at most one bet. `intel_cache` stores the last computed scorecard for each decider and context so Book can serve it during an Intel outage.
 
+Migration `002_add_bet_strategy.sql` gives every existing bet `strategy = 'edge_v1'`. New rows get the same default.
+
 ```mermaid
 erDiagram
     bets {
@@ -80,6 +82,7 @@ erDiagram
         FLOAT pnl
         NVARCHAR placed_at
         NVARCHAR settled_at
+        NVARCHAR strategy "default edge_v1"
     }
     intel_cache {
         NVARCHAR key PK
