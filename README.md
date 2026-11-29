@@ -21,6 +21,8 @@ SQL Server keeps both databases in the named volume `sql-data`. Use `docker comp
 
 ## Azure setup for Assignment 2
 
+GitHub Actions publishes the [Edgebook dashboard](https://jcruzieu2024ui.z28.web.core.windows.net/) to Azure Storage after both services pass their health checks.
+
 On November 26, Azure CLI listed the enabled Azure for Students subscription, the resource group, the SQL server and the two application databases in France Central. Both databases had a one-vCore serverless SKU, the free limit enabled, and AutoPause on exhaustion. TCP port 1433 was reachable from the development machine. ADR 7 records the earlier encrypted driver check.
 
 The subscription policy allows France Central. All five providers below were registered. The regional Container Apps quota reported one managed environment allowed and zero used. GitHub listed zero repository Actions variables and zero repository Actions secrets. These are the read-only inventory commands used for those checks:

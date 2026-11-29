@@ -1,10 +1,7 @@
 # Describes the deployed system. Must match the code at the graded commit.
-# TODO before submission: replace public_url with the real storage endpoint
-# (az storage account show -g rg-jcruz-ieu2024 -n jcruzieu2024ui --query primaryEndpoints.web -o tsv)
-# and confirm `student` is the IE username before the @.
 student: jcruz.ieu2024
 prefix: jcruz-ieu2024
-public_url: https://jcruzieu2024ui.REPLACE-ME.web.core.windows.net/
+public_url: https://jcruzieu2024ui.z28.web.core.windows.net/
 ui:
   path: ui
   storage_account: jcruzieu2024ui

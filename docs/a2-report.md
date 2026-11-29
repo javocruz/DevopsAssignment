@@ -53,7 +53,7 @@ After `002` deploys, run the same queries and include `strategy` in the first qu
 
 ## Deployment pipeline
 
-The diagram shows the Azure deployment defined by the repository. The two SQL databases already exist. The Container Apps and static site still need setup.
+The diagram shows the Azure deployment defined by the repository. Azure Storage assigned the [dashboard endpoint](https://jcruzieu2024ui.z28.web.core.windows.net/). GitHub Actions publishes the dashboard after both APIs report the deployed commit SHA.
 
 ```mermaid
 flowchart LR
