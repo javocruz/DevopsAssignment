@@ -1,6 +1,6 @@
 # Database schema
 
-Each service owns its own SQL Server database and applies its own numbered migrations (`services/intel/migrations/001_init.sql`, `services/book/migrations/001_init.sql`). These diagrams are drawn from those files and show every table. No foreign key crosses the seam: Book stores `estimate_id` and `market_id` as plain values.
+Each service owns its own SQL Server database. The diagrams show the tables created by each service's `001_init.sql` and the `schema_migrations` table created by its migration runner. Book stores `estimate_id` and `market_id` as plain values across the service boundary.
 
 ## Intel database
 
@@ -54,11 +54,15 @@ erDiagram
         NVARCHAR state_json
         NVARCHAR created_at
     }
+    schema_migrations {
+        INT version PK
+        DATETIME2 applied_at
+    }
 ```
 
 ## Book database
 
-`bets.estimate_id` is unique, so one estimate makes at most one bet. `intel_cache` is a copy of the last good Intel response, keyed by a string, used when Intel is down. It is not joined to `bets`.
+`bets.estimate_id` is unique, so one estimate makes at most one bet. `intel_cache` stores the last computed scorecard for each decider and context so Book can serve it during an Intel outage.
 
 ```mermaid
 erDiagram
@@ -81,5 +85,9 @@ erDiagram
         NVARCHAR key PK
         NVARCHAR payload
         NVARCHAR fetched_at
+    }
+    schema_migrations {
+        INT version PK
+        DATETIME2 applied_at
     }
 ```
