@@ -1,0 +1,39 @@
+{
+  "deployment_sha": "a8d137933cae514106d11ded237059d5e850220b",
+  "run": "https://github.com/javocruz/DevopsAssignment/actions/runs/46317440734",
+  "source": "https://jcruz-ieu2024-book.calmpebble-fdb79497.francecentral.azurecontainerapps.io/portfolio",
+  "bets": [
+    {
+      "id": 1,
+      "estimate_id": 2,
+      "market_id": "1706788",
+      "status": "won",
+      "pnl": 29.66,
+      "settled_at": "2026-11-29T22:28:32Z"
+    },
+    {
+      "id": 2,
+      "estimate_id": 4,
+      "market_id": "253591",
+      "status": "won",
+      "pnl": 6.96,
+      "settled_at": "2026-11-29T22:28:32Z"
+    },
+    {
+      "id": 3,
+      "estimate_id": 9,
+      "market_id": "253642",
+      "status": "lost",
+      "pnl": -10.0,
+      "settled_at": "2026-11-29T22:28:32Z"
+    },
+    {
+      "id": 4,
+      "estimate_id": 15,
+      "market_id": "529278",
+      "status": "lost",
+      "pnl": -12.5,
+      "settled_at": "2026-11-29T22:28:32Z"
+    }
+  ]
+}
